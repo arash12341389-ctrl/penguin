@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PACKAGE_NAME: ir.example.penguinfarz
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: unzip -q PenguinFarz-Bazaar-Android.zip -d project
+      - name: Set package name
+        run: sed -i "s/applicationId = \"[^\"]*\"/applicationId = \"$PACKAGE_NAME\"/" project/app/build.gradle.kts
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Create signing key
+        working-directory: project
+        run: |
+          keytool -genkeypair -keystore penguin.keystore -alias penguin \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass penguin123456 -keypass penguin123456 \
+            -dname "CN=Penguin Farz, O=Penguin, C=IR"
+      - name: Build APK
+        working-directory: project
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/project/penguin.keystore
+        run: gradle assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PenguinFarz-APK
+          path: |
+            project/app/build/outputs/apk/release/*.apk
+            project/penguin.keystore
